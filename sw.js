@@ -1,5 +1,5 @@
 // Guarda la app en el celular para que abra sin señal.
-const CACHE = 'materiales-v3';
+const CACHE = 'materiales-v4';
 const ARCHIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './qr.js'];
 
 self.addEventListener('install', e => {
@@ -8,10 +8,11 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('materiales-v') && k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 
+// Solo borra versiones viejas de esta app: las demás apps comparten handeress.github.io.
 // Primero lo guardado (abre rápido aunque la señal sea mala); si hay internet, actualiza para la próxima vez.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
