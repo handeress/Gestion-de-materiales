@@ -148,6 +148,8 @@ body.selmodo .card .marca{display:flex}
 </head>
 <body>
 <header><button id="atras" hidden aria-label="Atrás"></button><h1 id="titulo">Gestión de materiales</h1><div class="der"><button id="escanear" aria-label="Escanear etiqueta"></button></div></header>
+<div id="instBar" hidden style="display:none;gap:10px;align-items:center;margin:8px 12px 0;padding:10px 12px;background:#fffdf8;border:1px solid #c2410c;border-radius:10px"><span style="flex:1">Instala Gestión de materiales en la pantalla del celular.</span><button class="btn" id="bInst" style="background:#c2410c">Instalar</button></div>
+<script>(function(){let ev=null;const bar=()=>document.getElementById("instBar");const ver=v=>{const b=bar();if(!b)return;b.hidden=!v;b.style.display=v?"flex":"none";};window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;ver(true);});window.addEventListener("appinstalled",()=>{ev=null;ver(false);});document.addEventListener("click",async e=>{if(e.target&&e.target.id==="bInst"&&ev){ev.prompt();try{await ev.userChoice;}catch(_){}ev=null;ver(false);}});document.addEventListener("DOMContentLoaded",()=>ver(!!ev));})();</script>
 <main id="vista"></main>
 <button id="fab" aria-label="Agregar" hidden>+</button>
 <nav id="nav"><button></button><button></button><button></button><button></button><button></button></nav>
@@ -331,7 +333,7 @@ const cantMov=m=>{const s=m.tipo==='salida'||(m.tipo==='devolucion'&&m.destino==
 const VISTAS={dir:vDir,c:vContacto,cot:vCots,q:vCot,mat:vMats,m:vMat,pre:vPrecios,pro:vPros,p:vPro,inv:vInv,i:vItem,ret:vRetal,kits:vKits,k:vKit,movs:vMovs,co:vCompra,exi:vExi,mas:vMas};
 const NAVMAP={c:'dir',cot:'dir',q:'dir',m:'mat',pre:'mat',p:'pro',i:'inv',ret:'inv',kits:'inv',k:'inv',movs:'inv',co:'pro',exi:'inv'};
 const SUB={dir:[['dir','Directorio'],['cot','Cotizaciones']],mat:[['mat','Catálogo'],['pre','Precios de referencia']],inv:[['inv','Inventario'],['ret','Retal'],['kits','Desarmados'],['exi','Existencias'],['movs','Movimientos']]};
-function render(scroll=true){const h=decodeURIComponent(location.hash.slice(1))||'dir';const [v,id,sub]=h.split('/');if(v!=='inv'&&v!==''&&selMode)salirSel();
+function render(scroll=true){const h=decodeURIComponent(location.hash.slice(1))||'dir';navUlt=h;const [v,id,sub]=h.split('/');if(v!=='inv'&&v!==''&&selMode)salirSel();
   const fn=VISTAS[v]||vDir;fn(id,sub);const act=NAVMAP[v]||(VISTAS[v]?v:'dir');
   const g=SUB[act];if(g&&g.some(x=>x[0]===(VISTAS[v]?v:'dir'))&&!id)$('#vista').insertAdjacentHTML('afterbegin','<div class="chips sub">'+g.map(([k,t])=>'<a class="chip'+(k===(VISTAS[v]?v:'dir')?' on':'')+'" href="#'+k+'">'+t+'</a>').join('')+'</div>');
   $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===act));if(scroll)window.scrollTo(0,0)}
@@ -341,7 +343,26 @@ let modalAbierto=false,trasCerrar=null;
 function abrirModal(html,montar){$('#hoja').innerHTML=html;$('#modal').hidden=false;document.body.classList.add('noscroll');$('#hoja').scrollTop=0;if(!modalAbierto)history.pushState({m:1},'');modalAbierto=true;montar&&montar($('#hoja'))}
 function cerrarModal(cb){trasCerrar=cb||null;if(modalAbierto)history.back();else cb&&cb()}
 window.addEventListener('popstate',()=>{if(modalAbierto){modalAbierto=false;$('#modal').hidden=true;$('#hoja').innerHTML='';document.body.classList.remove('noscroll');pararCam();const cb=trasCerrar;trasCerrar=null;cb&&cb()}});
-window.addEventListener('hashchange',()=>{if(!modalAbierto)render()});
+const NAV_HOME='dir',NAV_LISTA={c:'dir',q:'cot',m:'mat',p:'pro',i:'inv',k:'kits',co:'pro'},NAV_RENDER=()=>{if(!modalAbierto)render()};
+function nivelH(h){const [v,id,sub]=h.split('/');if(!id)return (v==='dir'||!VISTAS[v])?0:1;if(sub)return nivelH(v+'/'+id)+1;return nivelH(NAV_LISTA[v]||'dir')+1;}
+function padreH(h){const [v,id,sub]=h.split('/');if(sub)return v+'/'+id;if(id)return NAV_LISTA[v]||'dir';return 'dir';}
+/* Atrás por niveles: subpágina → página inicial del elemento → lista/inicio → cierra la app.
+   Cada paso del historial guarda su nivel (n); al navegar se ajusta para que haya un paso por nivel. */
+let navCur=0,navPend=null,navUlt='';
+const hashA=()=>decodeURIComponent(location.hash.slice(1))||NAV_HOME;
+function navCadena(h){const c=[h];let s=0;while(nivelH(c[0])>0&&s++<9)c.unshift(padreH(c[0]));return c;}
+function navAsentar(){const st=history.state,h=hashA();
+  if(navPend){if(st&&st.n===navPend.n){history.replaceState({n:navPend.n},'','#'+navPend.h);navPend=null;navCur=st.n;return true;}return false;}
+  if(st&&typeof st.n==='number'){navCur=st.n;return true;}
+  if(st&&st.m)return false;
+  const c=navCadena(h),L=c.length-1;
+  if(L>=navCur+1){history.replaceState({n:navCur+1},'','#'+c[navCur+1]);for(let i=navCur+2;i<=L;i++)history.pushState({n:i},'','#'+c[i]);navCur=L;return true;}
+  navPend={n:L,h};history.go(L-navCur-1);return false;}
+function navIniciar(){const st=history.state;
+  if(st&&typeof st.n==='number'){navCur=st.n;return;}
+  const c=navCadena(hashA());history.replaceState({n:0},'','#'+c[0]);for(let i=1;i<c.length;i++)history.pushState({n:i},'','#'+c[i]);navCur=c.length-1;}
+window.addEventListener('popstate',()=>{const ok=navAsentar();if(!ok)return;const h=hashA();if(h===navUlt)return;NAV_RENDER();});
+
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-cerrar]'))cerrarModal()});
 $('#atras').innerHTML=ic.back;$('#atras').onclick=()=>history.back();
 $('#escanear').innerHTML=ic.qr;$('#escanear').onclick=()=>escanear();
@@ -1197,7 +1218,7 @@ async function vMas(){setTop('Más');setFab(null);const vivos=S.items.filter(i=>
   const navs=[['dir','people','Proveedores'],['mat','tag','Materiales'],['pro','folder','Proyectos'],['inv','box','Bodega'],['mas','cloud','Más']];
   $$('#nav button').forEach((b,i)=>{b.dataset.v=navs[i][0];b.innerHTML=ic[navs[i][1]]+navs[i][2];b.onclick=()=>{location.hash=navs[i][0]}});
   try{await abrirDB();await cargar();await asegurarBase()}catch(e){$('#vista').innerHTML=vacio('No se pudo abrir la base de datos del celular: '+esc(e.message));return}
-  refrescarListas();render();
+  navIniciar();refrescarListas();render();
   if(!META.migrado){try{const r=await migrar();if(r){refrescarListas();render(false);mostrarMigracion(r)}}catch(e){alert('La migración falló: '+e.message+'\nLas apps viejas no se tocaron. Puedes repetirla desde Más.')}}
   try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch(e){}
   revisarBuzon(false);window.addEventListener('online',()=>revisarBuzon(false));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')revisarBuzon(false)});

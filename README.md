@@ -32,3 +32,5 @@ Al primer arranque lee `proveedores-db` e `inventario-db` **en solo lectura** (n
 ## Buzón de Claude
 
 `herramientas/buzon.py` cifra una carga (AES-256-GCM, PBKDF2 200.000 iteraciones) y la deja en `buzon/`. Formato `{"app":"materiales","v":1,"data":{…}}`; mientras se migran las habilidades también acepta el formato viejo de `proveedores` o `inventario`. La clave (`MATERIALES_CLAVE`) se entrega aparte y **nunca** va en el repositorio, que es público.
+
+- 23-nov-2026: atrás por niveles (subpágina → elemento → lista o inicio → cierra la app); botón Instalar en el celular.
