@@ -159,6 +159,7 @@ body.selmodo .card .marca{display:flex}
 <datalist id="dl-cat"></datalist><datalist id="dl-mun"></datalist><datalist id="dl-mat"></datalist><datalist id="dl-und"></datalist><datalist id="dl-mcat"></datalist><datalist id="dl-ubic"></datalist><datalist id="dl-imat"></datalist><datalist id="dl-col"></datalist>
 <script src="qr.js"></script>
 <script>
+const VERSION_APP='v6 · 29-nov-2026 · sincronización';
 'use strict';
 /* Gestión de materiales: une las apps Proveedores e Inventario del taller. Datos solo en el celular (IndexedDB). */
 /* ===== utilidades ===== */
@@ -279,8 +280,8 @@ const S={};DATOS.forEach(k=>S[k]=[]);
 let META={};
 async function cargar(){for(const k of DATOS)S[k]=await dbAll(k);META={};(await dbAll('meta')).forEach(x=>META[x.id]=x.v);recalcular()}
 /* La cantidad de un ítem nunca se guarda: sale de sumar sus movimientos (kardex). */
-async function guardar(s,o){o.mod=new Date().toISOString();let g=o;if(s==='items'){g={...o};delete g.cant}await dbPut(s,g);const i=S[s].findIndex(x=>x.id===o.id);if(i>=0)S[s][i]=o;else S[s].push(o);if(s==='movs'||s==='items')recalcular()}
-async function borrar(s,id){await dbDel(s,id);S[s]=S[s].filter(x=>x.id!==id);if(s==='movs'||s==='items')recalcular()}
+async function guardar(s,o){o.mod=new Date().toISOString();if(typeof programarSinc==='function')programarSinc();let g=o;if(s==='items'){g={...o};delete g.cant}await dbPut(s,g);const i=S[s].findIndex(x=>x.id===o.id);if(i>=0)S[s][i]=o;else S[s].push(o);if(s==='movs'||s==='items')recalcular()}
+async function borrar(s,id){await dbDel(s,id);if(typeof programarSinc==='function')programarSinc();S[s]=S[s].filter(x=>x.id!==id);if(s==='movs'||s==='items')recalcular()}
 async function setMeta(k,v){META[k]=v;await dbPut('meta',{id:k,v})}
 
 /* ---------- proyectos (ids oficiales de proyectos.json en Obras-base) y ubicaciones ---------- */
@@ -1198,6 +1199,7 @@ async function vMas(){setTop('Más');setFab(null);const vivos=S.items.filter(i=>
   let est='';try{const e=await navigator.storage.estimate();est=(e.usage/1048576).toFixed(1)+' MB'}catch(e){}
   let pers=false;try{pers=await navigator.storage.persisted()}catch(e){}const u=META.ultimoRespaldo;const mg=META.migracion;
   $('#vista').innerHTML=(instalarEv?'<button class="btn ancho" id="ins" style="margin:0 0 12px">Instalar en el celular</button>':'')+
+    '<h3>Sincronización con Claude</h3><div class="card pad"><div class="renglon"><span>Llave</span><b>'+(sincG.token?(sincG.origen==='Bitácora'?'de la Bitácora':'propia'):'<span class="tag warn">sin llave</span>')+'</b></div><div class="renglon"><span>Última sincronización</span><span>'+(META.ghSinc?new Date(META.ghSinc).toLocaleString('es-CO'):'nunca')+'</span></div>'+(sincG.error?'<div class="renglon"><span>Error</span><span class="tag bad">'+esc(sincG.error)+'</span></div>':'')+'<div class="renglon"><span>Cargas de Claude recibidas</span><b>'+((META.entradaAplicada||[]).length)+'</b></div><div class="fila"><button class="btn" onclick="sincronizarG(true)">Sincronizar ahora</button><button class="btn sec" onclick="configLlave()">Llave</button></div><p class="mut" style="margin:0">Sube tus datos (sin fotos) a Bitacora-datos/gestion para que Claude y Presupuestos lean precios y cotizaciones al día.</p></div>'+
     '<h3>Buzón de Claude</h3><div class="card pad"><div class="renglon"><span>Estado</span><b>'+(META.claveBuzon?'activo':'sin clave')+'</b></div><div class="renglon"><span>Última revisión</span><span>'+(META.buzonRevisado?new Date(META.buzonRevisado).toLocaleString('es-CO'):'nunca')+'</span></div><div class="renglon"><span>Cargas recibidas</span><b>'+((META.buzonAplicados||[]).length)+'</b></div><div class="fila"><button class="btn" onclick="revisarBuzon(true)">Revisar ahora</button><button class="btn sec" onclick="configBuzon()">Clave</button></div></div>'+
     '<h3>Respaldo</h3><div class="card pad"><div class="renglon"><span>Contactos / cotizaciones</span><b>'+S.contactos.length+' / '+S.cotizaciones.length+'</b></div><div class="renglon"><span>Materiales / precios</span><b>'+S.materiales.length+' / '+S.precios.length+'</b></div><div class="renglon"><span>Ítems / desarmados / movimientos</span><b>'+S.items.length+' / '+S.kits.length+' / '+S.movs.length+'</b></div><div class="renglon"><span>Fotos y PDF</span><b>'+nf+'</b></div><div class="renglon"><span>Almacenamiento</span><span>'+est+(pers?' · <span class="tag ok">protegido</span>':' · <span class="tag warn">no protegido</span>')+'</span></div><div class="renglon"><span>Último respaldo</span><b>'+(u?fechaTxt(u):'nunca')+'</b></div></div>'+
     '<button class="btn ancho" id="res">'+ic.cloud+' Respaldar ahora</button><p class="mut">Se abre el menú de compartir: elige <b>Drive</b>. Incluye fotos y PDF.</p>'+
@@ -1213,6 +1215,59 @@ async function vMas(){setTop('Más');setFab(null);const vivos=S.items.filter(i=>
   const vm=$('#vmg');if(vm)vm.onclick=()=>mostrarMigracion(META.migracion);$('#rmg').onclick=repetirMigracion;
   $('#rst').onchange=e=>{if(e.target.files[0])restaurar(e.target.files[0])};$('#sum').onchange=e=>{if(e.target.files[0])sumarArchivo(e.target.files[0])}}
 
+
+/* ===== SINCRONIZACIÓN con Bitacora-datos/gestion (llave de la Bitácora) ===== */
+const GH={dueno:'handeress',repo:'Bitacora-datos',dir:'gestion'};
+const sincG={token:'',origen:'',ocupado:false,otraVez:false,t:null,error:''};
+async function llaveBitacora(){try{
+  if(indexedDB.databases){const L=await indexedDB.databases();if(!L.some(d=>d.name==='bitacora'))return ''}
+  return await new Promise(res=>{const r=indexedDB.open('bitacora');let nueva=false;
+    r.onupgradeneeded=e=>{nueva=true;e.target.transaction.abort()};
+    r.onerror=()=>res('');
+    r.onsuccess=()=>{const d=r.result;if(nueva||!d.objectStoreNames.contains('meta')){d.close();return res('')}
+      const q=d.transaction('meta').objectStore('meta').get('token');q.onsuccess=()=>{d.close();res((q.result&&q.result.v)||'')};q.onerror=()=>{d.close();res('')}}})
+}catch(e){return ''}}
+async function cargarLlave(){const b=await llaveBitacora();if(b){sincG.token=b;sincG.origen='Bitácora'}else if(META.ghToken){sincG.token=META.ghToken;sincG.origen='propia'}else{sincG.token='';sincG.origen=''}}
+function ghG(ruta,opt){opt=opt||{};return fetch('https://api.github.com/repos/'+GH.dueno+'/'+GH.repo+'/contents/'+(GH.dir+'/'+ruta).split('/').map(encodeURIComponent).join('/'),
+  {method:opt.method||'GET',body:opt.body,cache:'no-store',headers:Object.assign({'Authorization':'Bearer '+sincG.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},opt.headers||{})})}
+function fallaG(r){if(r.status===401)return new Error('la llave no sirve o venció.');if(r.status===403)return new Error('la llave no tiene permiso sobre '+GH.repo+'.');return new Error('GitHub respondió '+r.status+'.')}
+function b64G(str){const b=new TextEncoder().encode(str);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
+function hashG(s){let x=5381;for(let i=0;i<s.length;i++)x=((x<<5)+x+s.charCodeAt(i))|0;return s.length+':'+x}
+async function leerRemoto(ruta){const r=await ghG(ruta,{headers:{'Accept':'application/vnd.github.raw'}});if(r.status===404)return null;if(!r.ok)throw fallaG(r);return JSON.parse(await r.text())}
+async function shaRemoto(ruta){const r=await ghG(ruta);if(r.status===404)return undefined;if(!r.ok)throw fallaG(r);return (await r.json()).sha}
+function datosParaSubir(){const data={};for(const k of DATOS)data[k]=S[k].map(x=>{if(x.cant!==undefined&&S.items.includes(x)){const y={...x};delete y.cant;return y}return x});return data}
+async function sincronizarG(manual){
+  if(!sincG.token)await cargarLlave();
+  if(!sincG.token){if(manual)alert('No encontré la llave. Abre la Bitácora en este mismo navegador (ahí está la llave) o pega una llave en Más → Sincronización.');return}
+  if(sincG.ocupado){sincG.otraVez=true;return}
+  if(!navigator.onLine){if(manual)toast('Sin internet. Se sincroniza cuando haya señal.');return}
+  sincG.ocupado=true;clearTimeout(sincG.t);const tot=nuevoN(),desc=[];
+  try{if(manual)toast('Sincronizando…');
+    // 1. Lo que Claude dejó (gestion/claude/entrada/*.json), una sola vez por archivo
+    const l=await ghG('claude/entrada');if(l.status===401||l.status===403)throw fallaG(l);
+    if(l.ok){const hechos=new Set(META.entradaAplicada||[]);
+      for(const f of (await l.json()).filter(f=>f.type==='file'&&f.name.endsWith('.json')).sort((a,b)=>a.name.localeCompare(b.name))){
+        if(hechos.has(f.name))continue;const o=await leerRemoto('claude/entrada/'+f.name);
+        const n=o?await aplicarCarga(o):null;if(n){for(const k in tot)tot[k]+=n[k];desc.push(o.desc||f.name.replace(/\.json$/,''))}
+        hechos.add(f.name);await setMeta('entradaAplicada',[...hechos])}}
+    // 2. Aparato nuevo (vacío): trae lo que subió el otro aparato
+    const vacio=!S.contactos.length&&!S.materiales.length&&!S.items.length;
+    if(vacio){const rem=await leerRemoto('app/datos.json');if(rem&&rem.data){const n=await aplicarCarga({app:'materiales',data:rem.data});if(n){for(const k in tot)tot[k]+=n[k];desc.push('datos de '+(rem.aparato||'otro aparato'))}}}
+    // 3. Sube el estado completo (sin fotos) si cambió
+    const data=datosParaSubir();const txt=JSON.stringify(data);const h=hashG(txt);
+    if(h!==META.ghHash){const cuerpo=JSON.stringify({app:'materiales',v:1,fecha:new Date().toISOString(),aparato:/Android|iPhone/i.test(navigator.userAgent)?'celular':'PC',version:VERSION_APP,data},null,0);
+      let sha=await shaRemoto('app/datos.json');
+      let r=await ghG('app/datos.json',{method:'PUT',body:JSON.stringify({message:'Gestión: datos '+new Date().toLocaleString('es-CO'),content:b64G(cuerpo),sha})});
+      if(r.status===409||r.status===422){sha=await shaRemoto('app/datos.json');r=await ghG('app/datos.json',{method:'PUT',body:JSON.stringify({message:'Gestión: datos',content:b64G(cuerpo),sha})})}
+      if(!r.ok)throw fallaG(r);await setMeta('ghHash',h)}
+    sincG.error='';await setMeta('ghSinc',new Date().toISOString());
+    if(desc.length){refrescarListas();alert('Llegó de Claude:\n• '+desc.join('\n• ')+'\n\nNuevos: '+txtConteo(tot)+'.');render(false)}else if(manual){toast('Al día');render(false)}
+  }catch(e){sincG.error=e.message;if(manual)alert('No se pudo sincronizar: '+e.message);else toast('Sincronización: '+e.message)}
+  finally{sincG.ocupado=false;if(sincG.otraVez){sincG.otraVez=false;programarSinc()}}}
+function programarSinc(){clearTimeout(sincG.t);sincG.t=setTimeout(()=>sincronizarG(false),5000)}
+function configLlave(){abrirModal('<form class="frm" id="fl"><h2>Llave de sincronización</h2><p class="mut">La app usa sola la llave de la Bitácora si está en este mismo navegador. Si no, pega aquí una llave de GitHub con permiso de lectura y escritura sobre Bitacora-datos (se guarda solo en este aparato).</p><label>Llave<input name="k" autocomplete="off" placeholder="github_pat_…" value=""></label><div class="botones"><button type="button" class="btn sec" data-cerrar>Cancelar</button><button class="btn">Guardar y sincronizar</button></div></form>',h=>{
+  $('#fl',h).onsubmit=async e=>{e.preventDefault();const v=e.target.k.value.trim();await setMeta('ghToken',v);sincG.token='';await cargarLlave();cerrarModal(()=>sincronizarG(true))}})}
+
 /* ---------- arranque ---------- */
 (async function(){
   const navs=[['dir','people','Proveedores'],['mat','tag','Materiales'],['pro','folder','Proyectos'],['inv','box','Bodega'],['mas','cloud','Más']];
@@ -1221,7 +1276,7 @@ async function vMas(){setTop('Más');setFab(null);const vivos=S.items.filter(i=>
   navIniciar();refrescarListas();render();
   if(!META.migrado){try{const r=await migrar();if(r){refrescarListas();render(false);mostrarMigracion(r)}}catch(e){alert('La migración falló: '+e.message+'\nLas apps viejas no se tocaron. Puedes repetirla desde Más.')}}
   try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch(e){}
-  revisarBuzon(false);window.addEventListener('online',()=>revisarBuzon(false));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')revisarBuzon(false)});
+  revisarBuzon(false);await cargarLlave();sincronizarG(false);window.addEventListener('online',()=>{revisarBuzon(false);sincronizarG(false)});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){revisarBuzon(false);sincronizarG(false)}});
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 

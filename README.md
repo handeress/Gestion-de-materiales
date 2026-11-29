@@ -29,8 +29,18 @@ La existencia nunca se escribe a mano: sale de sumar movimientos (`entrada`, `re
 
 Al primer arranque lee `proveedores-db` e `inventario-db` **en solo lectura** (nunca las borra ni las modifica), copia todo a `materiales-db`, muestra un resumen antes/después y espera la confirmación. Repetirla desde Más suma lo que falte sin duplicar.
 
-## Buzón de Claude
+## Sincronización con Claude (desde v6, 29-nov-2026)
+
+La app usa **la llave de la Bitácora** (la lee del mismo navegador; si no está, se pega una en Más → Sincronización → Llave) y sincroniza con el repo privado `handeress/Bitacora-datos`, carpeta `gestion/`:
+
+- `gestion/app/datos.json`: estado completo de la app (sin fotos) `{app:'materiales',v:1,fecha,aparato,version,data:{contactos,cotizaciones,materiales,precios,proyectos,ubicaciones,lista,compras,items,kits,movs}}`. Lo escribe **solo la app**: al abrir, al volver la señal y 5 s después de cada cambio. Claude y la app Presupuestos lo leen.
+- `gestion/claude/entrada/AAAA-MM-DD_tema.json`: cargas que deja Claude, en el mismo formato del buzón (`{"app":"materiales","v":1,"desc":"…","data":{…}}`), sin cifrar (el repo es privado). La app suma cada archivo una sola vez (por nombre). Claude **nunca** escribe en `gestion/app/`.
+- Un aparato vacío (PC nuevo) trae los datos de `datos.json` al sincronizar por primera vez.
+
+## Buzón de Claude (anterior)
 
 `herramientas/buzon.py` cifra una carga (AES-256-GCM, PBKDF2 200.000 iteraciones) y la deja en `buzon/`. Formato `{"app":"materiales","v":1,"data":{…}}`; mientras se migran las habilidades también acepta el formato viejo de `proveedores` o `inventario`. La clave (`MATERIALES_CLAVE`) se entrega aparte y **nunca** va en el repositorio, que es público.
 
 - 23-nov-2026: atrás por niveles (subpágina → elemento → lista o inicio → cierra la app); botón Instalar en el celular.
+
+- 29-nov-2026 (v6): sincronización con Bitacora-datos/gestion usando la llave de la Bitácora; Claude carga por gestion/claude/entrada.
