@@ -160,7 +160,7 @@ body.selmodo .card .marca{display:flex}
 <datalist id="dl-cat"></datalist><datalist id="dl-mun"></datalist><datalist id="dl-mat"></datalist><datalist id="dl-und"></datalist><datalist id="dl-mcat"></datalist><datalist id="dl-ubic"></datalist><datalist id="dl-imat"></datalist><datalist id="dl-col"></datalist>
 <script src="qr.js"></script>
 <script>
-const VERSION_APP='7.1 · 30-nov-2026';
+const VERSION_APP='7.2 · 30-nov-2026';
 'use strict';
 /* Gestión de materiales: une las apps Proveedores e Inventario del taller. Datos solo en el celular (IndexedDB). */
 /* ===== utilidades ===== */
@@ -282,7 +282,7 @@ let META={};
 async function cargar(){for(const k of DATOS)S[k]=await dbAll(k);META={};(await dbAll('meta')).forEach(x=>META[x.id]=x.v);recalcular()}
 /* La cantidad de un ítem nunca se guarda: sale de sumar sus movimientos (kardex). */
 async function guardar(s,o){o.mod=new Date().toISOString();if(typeof programarSinc==='function')programarSinc();let g=o;if(s==='items'){g={...o};delete g.cant}await dbPut(s,g);const i=S[s].findIndex(x=>x.id===o.id);if(i>=0)S[s][i]=o;else S[s].push(o);if(s==='movs'||s==='items')recalcular()}
-async function borrar(s,id){await dbDel(s,id);if(typeof programarSinc==='function')programarSinc();S[s]=S[s].filter(x=>x.id!==id);if(s==='movs'||s==='items')recalcular()}
+async function borrar(s,id){await dbDel(s,id);const bo=Object.assign({},META.borrados||{});bo[s+':'+id]=new Date().toISOString();await setMeta('borrados',bo);if(typeof programarSinc==='function')programarSinc();S[s]=S[s].filter(x=>x.id!==id);if(s==='movs'||s==='items')recalcular()}
 async function setMeta(k,v){META[k]=v;await dbPut('meta',{id:k,v})}
 
 /* ---------- proyectos (ids oficiales de proyectos.json en Obras-base) y ubicaciones ---------- */
@@ -1165,7 +1165,7 @@ async function restaurar(file){let o;try{o=JSON.parse(await file.text())}catch(e
   if(!confirm('Esto REEMPLAZA todo lo que hay en el celular por el respaldo del '+new Date(o.fecha).toLocaleDateString('es-CO')+'. ¿Seguir?'))return;
   toast('Cargando…');for(const k of DATOS){await dbClear(k);for(const x of (o.data[k]||[]))await dbPut(k,x)}
   await dbClear('fotos');for(const f of (o.data.fotos||[]))await dbPut('fotos',{id:f.id,blob:await blobDe(f)});
-  for(const k in urlCache){URL.revokeObjectURL(urlCache[k]);delete urlCache[k]}await cargar();await asegurarBase();refrescarListas();toast('Datos cargados');location.hash='dir';render()}
+  await dbPut('meta',{id:'saltarUnion',v:true});for(const k in urlCache){URL.revokeObjectURL(urlCache[k]);delete urlCache[k]}await cargar();await asegurarBase();refrescarListas();toast('Datos cargados');location.hash='dir';render()}
 async function sumarArchivo(file){let o;try{o=JSON.parse(await file.text())}catch(e){return alert('Ese archivo no es válido.')}
   if(!o||!['materiales','proveedores','inventario'].includes(o.app)||!o.data)return alert('Ese archivo no es de esta app ni de Proveedores o Inventario.');
   toast('Sumando…');const n=await aplicarCarga(o);alert('Listo. Nuevos: '+txtConteo(n)+'.\nNo se borró nada de lo que tenías. Si lo cargas otra vez no se duplica.');render(false)}
@@ -1236,6 +1236,35 @@ function hashG(s){let x=5381;for(let i=0;i<s.length;i++)x=((x<<5)+x+s.charCodeAt
 async function leerRemoto(ruta){const r=await ghG(ruta,{headers:{'Accept':'application/vnd.github.raw'}});if(r.status===404)return null;if(!r.ok)throw fallaG(r);return JSON.parse(await r.text())}
 async function shaRemoto(ruta){const r=await ghG(ruta);if(r.status===404)return undefined;if(!r.ok)throw fallaG(r);return (await r.json()).sha}
 function datosParaSubir(){const data={};for(const k of DATOS)data[k]=S[k].map(x=>{if(x.cant!==undefined&&S.items.includes(x)){const y={...x};delete y.cant;return y}return x});return data}
+/*UNIR*/
+/* Une lo de este aparato con lo del otro, ítem por ítem: gana el cambio más nuevo (campo mod);
+   lo borrado en cualquiera de los dos no vuelve (borrados: {"coleccion:id": fecha}); fotos se suman. */
+function unirDatos(local,remoto,borrLoc,borrRem,colecciones){
+  const borr=Object.assign({},borrLoc||{});
+  for(const [k,f] of Object.entries(borrRem||{}))if(!borr[k]||f>borr[k])borr[k]=f;
+  const poner=[],quitar=[];
+  for(const col of colecciones){
+    const L=new Map((local[col]||[]).map(x=>[x.id,x]));
+    for(const x of (local[col]||[])){const f=borr[col+':'+x.id];if(f&&(x.mod||'')<=f)quitar.push([col,x.id])}
+    for(const r of ((remoto||{})[col]||[])){
+      if(!r||!r.id)continue;const f=borr[col+':'+r.id];if(f&&(r.mod||'')<=f)continue;
+      const l=L.get(r.id);
+      if(!l){poner.push([col,r]);continue}
+      if((r.mod||'')>(l.mod||'')){const y=Object.assign({},r);if(Array.isArray(l.fotos)||Array.isArray(r.fotos))y.fotos=[...new Set([...(r.fotos||[]),...(l.fotos||[])])];poner.push([col,y])}
+    }
+  }
+  return {borrados:borr,poner,quitar};
+}
+/*FIN UNIR*/
+async function fusionarRemoto(rem){
+  const local={};for(const k of DATOS)local[k]=S[k];
+  const u=unirDatos(local,rem.data||{},META.borrados,rem.borrados,DATOS);
+  for(const [col,id] of u.quitar){await dbDel(col,id);S[col]=S[col].filter(y=>y.id!==id)}
+  for(const [col,x] of u.poner){let g=x;if(col==='items'){g=Object.assign({},x);delete g.cant}await dbPut(col,g);const i=S[col].findIndex(y=>y.id===x.id);if(i>=0)S[col][i]=x;else S[col].push(x)}
+  await setMeta('borrados',u.borrados);
+  if(u.poner.length||u.quitar.length)recalcular();
+  return u.poner.length+u.quitar.length;
+}
 async function sincronizarG(manual){
   if(!sincG.token)await cargarLlave();
   if(!sincG.token){if(manual)alert('No encontré la llave. Abre la Bitácora en este mismo navegador (ahí está la llave) o pega una llave en Más → Sincronización.');return}
@@ -1250,18 +1279,20 @@ async function sincronizarG(manual){
         if(hechos.has(f.name))continue;const o=await leerRemoto('claude/entrada/'+f.name);
         const n=o?await aplicarCarga(o):null;if(n){for(const k in tot)tot[k]+=n[k];desc.push(o.desc||f.name.replace(/\.json$/,''))}
         hechos.add(f.name);await setMeta('entradaAplicada',[...hechos])}}
-    // 2. Aparato nuevo (vacío): trae lo que subió el otro aparato
-    const vacio=!S.contactos.length&&!S.materiales.length&&!S.items.length;
-    if(vacio){const rem=await leerRemoto('app/datos.json');if(rem&&rem.data){const n=await aplicarCarga({app:'materiales',data:rem.data});if(n){for(const k in tot)tot[k]+=n[k];desc.push('datos de '+(rem.aparato||'otro aparato'))}}}
-    // 3. Sube el estado completo (sin fotos) si cambió
-    const data=datosParaSubir();const txt=JSON.stringify(data);const h=hashG(txt);
-    if(h!==META.ghHash){const cuerpo=JSON.stringify({app:'materiales',v:1,fecha:new Date().toISOString(),aparato:/Android|iPhone/i.test(navigator.userAgent)?'celular':'PC',version:VERSION_APP,data},null,0);
-      let sha=await shaRemoto('app/datos.json');
-      let r=await ghG('app/datos.json',{method:'PUT',body:JSON.stringify({message:'Gestión: datos '+new Date().toLocaleString('es-CO'),content:b64G(cuerpo),sha})});
-      if(r.status===409||r.status===422){sha=await shaRemoto('app/datos.json');r=await ghG('app/datos.json',{method:'PUT',body:JSON.stringify({message:'Gestión: datos',content:b64G(cuerpo),sha})})}
-      if(!r.ok)throw fallaG(r);await setMeta('ghHash',h)}
+    // 2. Lo del otro aparato: si datos.json cambió desde la última vez, se une ítem por ítem (nunca se pisa)
+    let shaRem,otros=0;const ld=await ghG('app');
+    if(ld.ok){const f=(await ld.json()).find(x=>x.name==='datos.json');shaRem=f&&f.sha}else if(ld.status!==404)throw fallaG(ld);
+    if(META.saltarUnion){await setMeta('saltarUnion',false)}
+    else if(shaRem&&shaRem!==META.ghShaVisto){const rem=await leerRemoto('app/datos.json');
+      if(rem&&rem.data){otros=await fusionarRemoto(rem)}await setMeta('ghShaVisto',shaRem)}
+    // 3. Sube el estado unido (sin fotos) si cambió, sobre la versión que se acaba de leer
+    const data=datosParaSubir();const borr=META.borrados||{};const h=hashG(JSON.stringify({data,borr}));
+    if(h!==META.ghHash){const cuerpo=JSON.stringify({app:'materiales',v:1,fecha:new Date().toISOString(),aparato:/Android|iPhone/i.test(navigator.userAgent)?'celular':'PC',version:VERSION_APP,data,borrados:borr},null,0);
+      const r=await ghG('app/datos.json',{method:'PUT',body:JSON.stringify({message:'Gestión: datos '+new Date().toLocaleString('es-CO'),content:b64G(cuerpo),sha:shaRem})});
+      if(r.status===409||r.status===422){sincG.otraVez=true}   // el otro aparato subió justo ahora: se vuelve a unir en 5 s
+      else{if(!r.ok)throw fallaG(r);const j=await r.json();await setMeta('ghHash',h);if(j.content&&j.content.sha)await setMeta('ghShaVisto',j.content.sha)}}
     sincG.error='';await setMeta('ghSinc',new Date().toISOString());
-    if(desc.length){refrescarListas();alert('Llegó de Claude:\n• '+desc.join('\n• ')+'\n\nNuevos: '+txtConteo(tot)+'.');render(false)}else if(manual){toast('Al día');render(false)}
+    if(desc.length){refrescarListas();alert('Llegó de Claude:\n• '+desc.join('\n• ')+'\n\nNuevos: '+txtConteo(tot)+'.');render(false)}else if(otros){refrescarListas();toast('Al día · '+otros+' cambio(s) del otro aparato');render(false)}else if(manual){toast('Al día');render(false)}
   }catch(e){sincG.error=e.message;if(manual)alert('No se pudo sincronizar: '+e.message);else toast('Sincronización: '+e.message)}
   finally{sincG.ocupado=false;if(sincG.otraVez){sincG.otraVez=false;programarSinc()}}}
 function programarSinc(){clearTimeout(sincG.t);sincG.t=setTimeout(()=>sincronizarG(false),5000)}
@@ -1276,7 +1307,7 @@ function configLlave(){abrirModal('<form class="frm" id="fl"><h2>Llave de sincro
   navIniciar();refrescarListas();render();
   if(!META.migrado){try{const r=await migrar();if(r){refrescarListas();render(false);mostrarMigracion(r)}}catch(e){alert('La migración falló: '+e.message+'\nLas apps viejas no se tocaron. Puedes repetirla desde Más.')}}
   try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch(e){}
-  await cargarLlave();sincronizarG(false);window.addEventListener('online',()=>{sincronizarG(false)});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){sincronizarG(false)}});
+  await cargarLlave();sincronizarG(false);setInterval(()=>{if(document.visibilityState==='visible')sincronizarG(false)},60000);window.addEventListener('online',()=>{sincronizarG(false)});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){sincronizarG(false)}});
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 

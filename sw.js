@@ -1,5 +1,5 @@
 // Guarda la app en el celular para que abra sin señal.
-const CACHE = 'materiales-v8';
+const CACHE = 'materiales-v9';
 const ARCHIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './qr.js', './uso.js'];
 
 self.addEventListener('install', e => {

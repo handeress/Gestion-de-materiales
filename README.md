@@ -35,7 +35,9 @@ La app usa **la llave de la Bitácora** (la lee del mismo navegador; si no está
 
 - `gestion/app/datos.json`: estado completo de la app (sin fotos) `{app:'materiales',v:1,fecha,aparato,version,data:{contactos,cotizaciones,materiales,precios,proyectos,ubicaciones,lista,compras,items,kits,movs}}`. Lo escribe **solo la app**: al abrir, al volver la señal y 5 s después de cada cambio. Claude y la app Presupuestos lo leen.
 - `gestion/claude/entrada/AAAA-MM-DD_tema.json`: cargas que deja Claude, en el mismo formato del buzón (`{"app":"materiales","v":1,"desc":"…","data":{…}}`), sin cifrar (el repo es privado). La app suma cada archivo una sola vez (por nombre). Claude **nunca** escribe en `gestion/app/`.
-- Un aparato vacío (PC nuevo) trae los datos de `datos.json` al sincronizar por primera vez.
+- **Unión entre PC y celular (desde v7.2, 30-nov-2026):** al sincronizar, si `datos.json` cambió desde la última vez, la app lo baja y lo une ítem por ítem con lo suyo: gana el cambio más nuevo (campo `mod`), lo borrado en cualquiera de los dos no vuelve (`borrados: {"coleccion:id": fecha}` dentro de `datos.json`) y las fotos se suman. Luego sube el resultado sobre la versión que acaba de leer; si el otro aparato subió justo en ese momento (409), no pisa: vuelve a unir y sube 5 s después. Revisa cada minuto mientras está abierta, al volver a la app y al volver la señal.
+- Restaurar un respaldo marca que este aparato manda en la siguiente subida (no se une con lo de GitHub esa vez).
+- Lo borrado antes de la v7.2 no tiene constancia: si un aparato aún lo tiene, puede volver a aparecer una vez.
 
 ## Buzón cifrado (retirado 30/11/2026)
 
