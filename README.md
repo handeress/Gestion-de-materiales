@@ -10,7 +10,7 @@ Dirección: https://handeress.github.io/Gestion-de-materiales/
 - **Materiales**: catálogo único (foto, marca, referencia, especificaciones, unidad base, controlar uso), historial de precios con diferencia contra el más bajo vigente y aviso de alzas de más del 10 %, comparador por proveedor y precios de referencia.
 - **Proyectos**: lista de materiales por proyecto, importación CSV de Revit, comparativo y mensajes de WhatsApp. Los ids son los de `proyectos.json` de Obras-base (`tibana-y-guaduas`, `silvania`, `suesca`, `fontanar`); los demás quedan como proyectos locales sin página.
 - **Bodega**: inventario por ubicación, buscador de retales, muebles desarmados, movimientos y etiquetas QR (el botón QR de arriba escanea).
-- **Más**: buzón, respaldo, restaurar, sumar desde archivo, repetir migración, valor por categoría, ubicaciones y borrar ítems seleccionados.
+- **Más**: versión, sincronización, respaldo, restaurar, sumar desde archivo, repetir migración, valor por categoría, ubicaciones y borrar ítems seleccionados.
 
 ## Proyectos y compras (fase 2)
 
@@ -37,10 +37,6 @@ La app usa **la llave de la Bitácora** (la lee del mismo navegador; si no está
 - `gestion/claude/entrada/AAAA-MM-DD_tema.json`: cargas que deja Claude, en el mismo formato del buzón (`{"app":"materiales","v":1,"desc":"…","data":{…}}`), sin cifrar (el repo es privado). La app suma cada archivo una sola vez (por nombre). Claude **nunca** escribe en `gestion/app/`.
 - Un aparato vacío (PC nuevo) trae los datos de `datos.json` al sincronizar por primera vez.
 
-## Buzón de Claude (anterior)
+## Buzón cifrado (retirado 30/11/2026)
 
-`herramientas/buzon.py` cifra una carga (AES-256-GCM, PBKDF2 200.000 iteraciones) y la deja en `buzon/`. Formato `{"app":"materiales","v":1,"data":{…}}`; mientras se migran las habilidades también acepta el formato viejo de `proveedores` o `inventario`. La clave (`MATERIALES_CLAVE`) se entrega aparte y **nunca** va en el repositorio, que es público.
-
-- 23-nov-2026: atrás por niveles (subpágina → elemento → lista o inicio → cierra la app); botón Instalar en el celular.
-
-- 29-nov-2026 (v6): sincronización con Bitacora-datos/gestion usando la llave de la Bitácora; Claude carga por gestion/claude/entrada.
+Desde la versión 7.0 la app ya no lee `buzon/`. Claude carga solo por `Bitacora-datos/gestion/claude/entrada/`. El historial de cargas cifradas queda en el historial de git.
