@@ -1,6 +1,6 @@
 // Guarda la app en el celular para que abra sin señal.
-const CACHE = 'materiales-v7';
-const ARCHIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './qr.js'];
+const CACHE = 'materiales-v8';
+const ARCHIVOS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './qr.js', './uso.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)));
