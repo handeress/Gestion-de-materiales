@@ -42,3 +42,16 @@ La app usa **la llave de la Bitácora** (la lee del mismo navegador; si no está
 ## Buzón cifrado (retirado 30/11/2026)
 
 Desde la versión 7.0 la app ya no lee `buzon/`. Claude carga solo por `Bitacora-datos/gestion/claude/entrada/`. El historial de cargas cifradas queda en el historial de git.
+
+## Cargas con empate (7.3, 04-dic-2026)
+
+- Al sumar una carga de Claude, un **contacto** existente se reconoce por id, alias, NIT, teléfono o nombre (sin S.A., SAS, Ltda); un **material** por id, alias o nombre. Lo que ya existe no se duplica: se completan los campos vacíos, las notas nuevas se agregan y el nombre o id distinto queda en `alias` (la búsqueda también mira `alias`, NIT y referencia).
+- `unir: [{col:'materiales'|'contactos', de, a}]`: pasa todas las referencias de `de` a `a` (cotizaciones, precios, compras, lista, movimientos), completa `a` y borra `de` (queda en `borrados`, no vuelve desde el otro aparato).
+- `borrar: ['precios:id' | 'materiales:id']`: un material solo se borra si nada lo usa.
+- Precios de referencia `auto: true` (los arma `herramientas/gestion.py referencias`); un precio con `fijo: true` no lo pisa una carga automática.
+- Las cargas con `unir` o `borrar` van en `gestion/claude/entrada-7.3/` (las versiones viejas no las leen y así no las marcan como hechas sin aplicarlas).
+- Orden al sincronizar: primero une con lo del otro aparato, luego suma lo de Claude, luego sube. `datos.json` lleva `entradas`: las cargas ya sumadas, para que Claude sepa cuáles faltan.
+
+## Versiones
+- 7.3 (04-dic-2026): cargas con empate, unir duplicados, carpeta entrada-7.3, `entradas` en datos.json.
+- 7.2 (30-nov-2026): unión PC–celular ítem por ítem.

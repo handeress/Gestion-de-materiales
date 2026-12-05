@@ -160,7 +160,7 @@ body.selmodo .card .marca{display:flex}
 <datalist id="dl-cat"></datalist><datalist id="dl-mun"></datalist><datalist id="dl-mat"></datalist><datalist id="dl-und"></datalist><datalist id="dl-mcat"></datalist><datalist id="dl-ubic"></datalist><datalist id="dl-imat"></datalist><datalist id="dl-col"></datalist>
 <script src="qr.js"></script>
 <script>
-const VERSION_APP='7.2 · 30-nov-2026';
+const VERSION_APP='7.3 · 04-dic-2026';
 'use strict';
 /* Gestión de materiales: une las apps Proveedores e Inventario del taller. Datos solo en el celular (IndexedDB). */
 /* ===== utilidades ===== */
@@ -396,7 +396,7 @@ function vDir(){setTop('Directorio');setFab(()=>formContacto());
   const chips=['Todos','Proveedor','Contratista',...cats];
   $('#vista').innerHTML=bannerRespaldo()+'<input id="q" type="search" placeholder="Buscar nombre, oficio, municipio…" value="'+esc(filtroDir.q)+'"><div class="chips">'+chips.map(c=>'<button class="chip '+(filtroDir.t===c?'on':'')+'" data-t="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div><div id="ls"></div>';
   const pintar=()=>{const q=norm(filtroDir.q);const ls=S.contactos.filter(c=>{if(filtroDir.t==='Proveedor'||filtroDir.t==='Contratista'){if((c.tipo||'Proveedor')!==filtroDir.t)return false}else if(filtroDir.t!=='Todos'&&c.categoria!==filtroDir.t)return false;
-    return !q||norm([c.nombre,c.empresa,c.categoria,c.municipio,c.notas,c.tel].join(' ')).includes(q)}).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+    return !q||norm([c.nombre,c.empresa,c.categoria,c.municipio,c.notas,c.tel,c.nit,...(c.alias||[])].join(' ')).includes(q)}).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
     $('#ls').innerHTML=ls.length?ls.map(cardContacto).join(''):vacio(S.contactos.length?'Nada con ese filtro.':'Aún no hay contactos.<br>Toca <b>+</b> para agregar el primero.')};
   pintar();$('#q').oninput=e=>{filtroDir.q=e.target.value;pintar()};
   $$('.chip').forEach(b=>b.onclick=()=>{filtroDir.t=b.dataset.t;vDir()})}
@@ -506,7 +506,7 @@ function formCot(q,preC,preP){const nuevo=!q;q=q?JSON.parse(JSON.stringify(q)):{
 const filtroMat={q:''};
 function vMats(){setTop('Materiales');setFab(()=>formMat());
   $('#vista').innerHTML=bannerRespaldo()+'<input id="q" type="search" placeholder="Buscar material…" value="'+esc(filtroMat.q)+'"><div style="height:10px"></div><div id="ls"></div>';
-  const pintar=()=>{const q=norm(filtroMat.q);const ls=S.materiales.filter(m=>!q||norm(m.nombre+' '+m.categoria).includes(q)).sort((a,b)=>(a.categoria||'zzz').localeCompare(b.categoria||'zzz','es')||a.nombre.localeCompare(b.nombre,'es'));
+  const pintar=()=>{const q=norm(filtroMat.q);const ls=S.materiales.filter(m=>!q||norm([m.nombre,m.categoria,m.referencia,...(m.alias||[])].join(' ')).includes(q)).sort((a,b)=>(a.categoria||'zzz').localeCompare(b.categoria||'zzz','es')||a.nombre.localeCompare(b.nombre,'es'));
     let html='',cat=null;for(const m of ls){const c=m.categoria||'Sin categoría';if(c!==cat){html+='<h3>'+esc(c)+'</h3>';cat=c}const ofs=ofertas(m.id);const b=mejorOf(ofs);
       html+='<a class="card card-main" href="#m/'+m.id+'"><div class="nom">'+esc(m.nombre)+'</div><div class="sub">'+(b?fmt$(b.unit)+' / '+esc(m.unidad)+' c/IVA · '+esc(b.contacto.nombre)+(b.vencida?' <span class="tag bad">vencida</span>':'')+' · '+ofs.length+' prov.':'Unidad: '+esc(m.unidad)+' · sin precios')+'</div></a>'}
     $('#ls').innerHTML=html||vacio(S.materiales.length?'Nada con ese filtro.':'El catálogo se llena solo cuando digitas ítems en cotizaciones o importas una lista. También puedes agregar con <b>+</b>.')};
@@ -1073,7 +1073,7 @@ async function sumarFotos(L,n){for(const f of (L||[]))if(f&&f.id&&!(await dbGet(
 async function materialDePrecio(p){if(p.materialId&&material(p.materialId))return p.materialId;
   const ex=S.materiales.find(m=>norm(m.nombre)===norm(p.nombre)&&norm(m.unidad)===norm(p.unidad||'und'));if(ex)return ex.id;
   const id='m-'+p.id;if(!material(id)){const choca=matPorNombre(p.nombre);await guardar('materiales',{id,nombre:choca?p.nombre+' ('+(p.unidad||'und')+')':p.nombre,unidad:p.unidad||'und',categoria:p.grupo||'',controlarUso:false})}return id}
-const nuevoN=()=>({c:0,q:0,m:0,f:0,p:0,i:0,k:0,pr:0,mv:0,co:0,a:0});
+const nuevoN=()=>({c:0,q:0,m:0,f:0,p:0,i:0,k:0,pr:0,mv:0,co:0,a:0,u:0,b:0});
 async function sumarProv(d,n=nuevoN()){const mapC={},mapM={},mapP={};
   for(const p of (d.proyectos||[])){const antes=S.proyectos.length;mapP[p.id]=await asegurarProyecto(p.nombre);if(S.proyectos.length>antes)n.p++}
   for(const c of (d.contactos||[])){const ex=S.contactos.find(x=>x.id===c.id)||S.contactos.find(x=>(c.tel&&x.tel&&intl(x.tel)===intl(c.tel))||norm(x.nombre)===norm(c.nombre));
@@ -1108,21 +1108,52 @@ async function sumarInv(d,n=nuevoN()){
     if(m.tipo){await guardar('movs',m);n.mv++;continue}
     const it=item(m.itemId);await mov({id:m.id,tipo:'salida',itemId:m.itemId,cant:+m.cant||0,und:it?it.und:'',origen:await ubicId(it?it.ubic:''),proyectoId:await asegurarProyecto(m.proyecto),valor:m.valor,fecha:m.fecha,nota:m.det||''});n.mv++}
   refrescarListas();return n}
-async function sumarMat(d,n=nuevoN()){const ya=(s,id)=>S[s].some(x=>x.id===id);
+/* Empate al cargar (7.3): un contacto existente se reconoce por id, alias, NIT, teléfono o nombre (sin S.A., SAS…);
+   un material por id, alias o nombre. Lo que ya existe no se duplica: se completan sus campos vacíos. */
+const normNit=s=>String(s||'').replace(/\D/g,'').slice(0,9);
+const normEmp=s=>norm(s).replace(/[.,]/g,' ').replace(/\b(s ?a ?s|s ?a|ltda|e ?u|sas|y cia|cia)\b/g,' ').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function buscarContacto(c){const L=S.contactos;let ex=L.find(x=>x.id===c.id)||L.find(x=>(x.alias||[]).includes(c.id));if(ex)return ex;
+  if(normNit(c.nit).length>=8)ex=L.find(x=>normNit(x.nit)===normNit(c.nit));if(ex)return ex;
+  if(c.tel&&intl(c.tel).length>=10)ex=L.find(x=>[x.tel,x.wa].some(t=>t&&intl(t)===intl(c.tel)));if(ex)return ex;
+  const n=normEmp(c.nombre);return n?L.find(x=>normEmp(x.nombre)===n||(x.alias||[]).some(a=>normEmp(a)===n)):null}
+function buscarMaterial(m){const L=S.materiales;return L.find(x=>x.id===m.id)||L.find(x=>(x.alias||[]).includes(m.id))||L.find(x=>norm(x.nombre)===norm(m.nombre)||(x.alias||[]).some(a=>norm(a)===norm(m.nombre)))}
+function completar(ex,o){const m={...ex};let cambio=false;for(const k in o){if(['id','creado','mod','_reemplazar','alias'].includes(k))continue;if((m[k]==null||m[k]==='')&&o[k]!=null&&o[k]!==''){m[k]=o[k];cambio=true}}
+  if(o.notas&&ex.notas&&!norm(ex.notas).includes(norm(o.notas))){m.notas=ex.notas+'\n\n'+o.notas;cambio=true}
+  const al=[...new Set([...(ex.alias||[]),...(o.alias||[]),...(o.id!==ex.id?[o.id]:[]),...(o.nombre&&norm(o.nombre)!==norm(ex.nombre)?[o.nombre]:[])])];
+  if(al.length!==(ex.alias||[]).length){m.alias=al;cambio=true}return cambio?m:null}
+/* Cambia cada referencia (materialId / contactoId) de una colección a otra id, en todos los datos */
+function cambiarRefs(o,campo,de,a){let c=false;if(Array.isArray(o)){for(const x of o)if(x&&typeof x==='object'&&cambiarRefs(x,campo,de,a))c=true;return c}
+  for(const k in o){if(k===campo&&o[k]===de){o[k]=a;c=true}else if(o[k]&&typeof o[k]==='object'&&cambiarRefs(o[k],campo,de,a))c=true}return c}
+async function unirRegistros(col,de,a,n){const campo=col==='materiales'?'materialId':'contactoId';const A=S[col].find(x=>x.id===a),D=S[col].find(x=>x.id===de);if(!A||!D||de===a)return;
+  for(const s of DATOS){if(s===col)continue;for(const x of S[s]){const y=JSON.parse(JSON.stringify(x));if(cambiarRefs(y,campo,de,a))await guardar(s,y)}}
+  const m=completar(A,D)||{...A};m.alias=[...new Set([...(m.alias||[]),de,D.nombre].filter(v=>v&&norm(v)!==norm(A.nombre)))];await guardar(col,m);await borrar(col,de);n.u=(n.u||0)+1}
+async function sumarMat(d,n=nuevoN()){const ya=(s,id)=>S[s].some(x=>x.id===id);const mapC={},mapM={};
   if(d.proveedores)await sumarProv(d.proveedores,n);if(d.inventario)await sumarInv(d.inventario,n);
   await sumarFotos(d.fotos,n);
   for(const p of (d.proyectos||[]))if(!ya('proyectos',p.id)){await guardar('proyectos',p);await asegurarUbicProyecto(p);n.p++}
   for(const u of (d.ubicaciones||[]))if(!ya('ubicaciones',u.id))await guardar('ubicaciones',u);
-  for(const [s,k] of [['contactos','c'],['materiales','m'],['precios','pr'],['cotizaciones','q'],['lista',null],['kits','k'],['items','i']])
-    for(const o of (d[s]||[])){if(!ya(s,o.id)){const x={...o};delete x._reemplazar;if(s==='items'){delete x.cant}await guardar(s,x);if(k)n[k]++}
-      else if(o._reemplazar){const ex=S[s].find(x=>x.id===o.id);const x={...ex,...o};delete x._reemplazar;if(s==='items')x.cant=ex.cant;await guardar(s,x);n.a++}}
-  for(const m of (d.movs||[]))if(!ya('movs',m.id)){await guardar('movs',m);n.mv++}
-  for(const c of (d.compras||[])){const ex=S.compras.find(x=>x.id===c.id);
+  for(const c of (d.contactos||[])){const ex=buscarContacto(c);
+    if(!ex){const x={...c};delete x._reemplazar;await guardar('contactos',x);n.c++;mapC[c.id]=c.id}
+    else{mapC[c.id]=ex.id;if(c._reemplazar&&c.id===ex.id){const x={...ex,...c};delete x._reemplazar;await guardar('contactos',x);n.a++}else{const m=completar(ex,c);if(m){await guardar('contactos',m);n.a++}}}}
+  for(const m of (d.materiales||[])){const ex=buscarMaterial(m);
+    if(!ex){const x={controlarUso:false,...m};delete x._reemplazar;await guardar('materiales',x);n.m++;mapM[m.id]=m.id}
+    else{mapM[m.id]=ex.id;if(m._reemplazar&&m.id===ex.id){const x={...ex,...m};delete x._reemplazar;await guardar('materiales',x);n.a++}else{const y=completar(ex,m);if(y){await guardar('materiales',y);n.a++}}}}
+  const mM=id=>mapM[id]||id,mC=id=>mapC[id]||id;
+  const fijar=o=>{const x=JSON.parse(JSON.stringify(o));if(x.materialId)x.materialId=mM(x.materialId);if(x.contactoId)x.contactoId=mC(x.contactoId);for(const it of (x.items||[])){if(it.materialId)it.materialId=mM(it.materialId)}return x};
+  for(const [s,k] of [['precios','pr'],['cotizaciones','q'],['lista',null],['kits','k'],['items','i']])
+    for(const o0 of (d[s]||[])){const o=fijar(o0);
+      if(!ya(s,o.id)){const x={...o};delete x._reemplazar;if(s==='items'){delete x.cant}await guardar(s,x);if(k)n[k]++}
+      else if(o._reemplazar){const ex=S[s].find(x=>x.id===o.id);if(s==='precios'&&ex.fijo&&!o.fijo&&o.auto)continue;const x={...ex,...o};delete x._reemplazar;if(s==='items')x.cant=ex.cant;await guardar(s,x);n.a++}}
+  for(const m of (d.movs||[]))if(!ya('movs',m.id)){await guardar('movs',fijar(m));n.mv++}
+  for(const c0 of (d.compras||[])){const c=fijar(c0);const ex=S.compras.find(x=>x.id===c.id);
     if(!ex){const x={estado:'por detallar',items:[],...c};delete x._reemplazar;await guardar('compras',x);n.co++}
-    else if(c._reemplazar){const x={...ex};for(const k of ['proyectoId','fecha','proveedor','concepto','categoria','total','soportes'])if(c[k]!==undefined)x[k]=c[k];await guardar('compras',x);n.a++}}
+    else if(c._reemplazar){const x={...ex};for(const k of ['proyectoId','fecha','proveedor','concepto','categoria','total','soportes','items','estado'])if(c[k]!==undefined)x[k]=c[k];await guardar('compras',x);n.a++}}
+  for(const u of (d.unir||[]))if(u&&(u.col==='materiales'||u.col==='contactos'))await unirRegistros(u.col,u.de,u.a,n);
+  for(const b of (d.borrar||[])){const [s,id]=String(b).split(':');if(['precios','materiales'].includes(s)&&S[s].some(x=>x.id===id)){
+    if(s==='materiales'&&DATOS.some(c=>c!=='materiales'&&S[c].some(x=>JSON.stringify(x).includes('"'+id+'"'))))continue;await borrar(s,id);n.b=(n.b||0)+1}}
   refrescarListas();return n}
 async function aplicarCarga(o){if(!o||!o.data)return null;if(o.app==='materiales')return sumarMat(o.data);if(o.app==='proveedores')return sumarProv(o.data);if(o.app==='inventario')return sumarInv(o.data);return null}
-const txtConteo=n=>[[n.c,'contactos'],[n.q,'cotizaciones'],[n.m,'materiales'],[n.pr,'precios'],[n.i,'ítems'],[n.k,'desarmados'],[n.mv,'movimientos'],[n.co,'compras'],[n.f,'fotos'],[n.p,'proyectos']].filter(x=>x[0]).map(x=>x[0]+' '+x[1]).join(', ')+(n.a?' · actualizados: '+n.a:'')||'nada nuevo';
+const txtConteo=n=>[[n.c,'contactos'],[n.q,'cotizaciones'],[n.m,'materiales'],[n.pr,'precios'],[n.i,'ítems'],[n.k,'desarmados'],[n.mv,'movimientos'],[n.co,'compras'],[n.f,'fotos'],[n.p,'proyectos'],[n.u,'duplicados unidos'],[n.b,'borrados']].filter(x=>x[0]).map(x=>x[0]+' '+x[1]).join(', ')+(n.a?' · actualizados: '+n.a:'')||'nada nuevo';
 
 /* ---------- MIGRACIÓN desde Proveedores e Inventario (las lee sin tocarlas) ---------- */
 async function leerViejaDB(nombre,stores){
@@ -1272,22 +1303,24 @@ async function sincronizarG(manual){
   if(!navigator.onLine){if(manual)toast('Sin internet. Se sincroniza cuando haya señal.');return}
   sincG.ocupado=true;clearTimeout(sincG.t);const tot=nuevoN(),desc=[];
   try{if(manual)toast('Sincronizando…');
-    // 1. Lo que Claude dejó (gestion/claude/entrada/*.json), una sola vez por archivo
-    const l=await ghG('claude/entrada');if(l.status===401||l.status===403)throw fallaG(l);
-    if(l.ok){const hechos=new Set(META.entradaAplicada||[]);
-      for(const f of (await l.json()).filter(f=>f.type==='file'&&f.name.endsWith('.json')).sort((a,b)=>a.name.localeCompare(b.name))){
-        if(hechos.has(f.name))continue;const o=await leerRemoto('claude/entrada/'+f.name);
-        const n=o?await aplicarCarga(o):null;if(n){for(const k in tot)tot[k]+=n[k];desc.push(o.desc||f.name.replace(/\.json$/,''))}
-        hechos.add(f.name);await setMeta('entradaAplicada',[...hechos])}}
-    // 2. Lo del otro aparato: si datos.json cambió desde la última vez, se une ítem por ítem (nunca se pisa)
+    // 1. Lo del otro aparato: si datos.json cambió desde la última vez, se une ítem por ítem (nunca se pisa)
     let shaRem,otros=0;const ld=await ghG('app');
     if(ld.ok){const f=(await ld.json()).find(x=>x.name==='datos.json');shaRem=f&&f.sha}else if(ld.status!==404)throw fallaG(ld);
     if(META.saltarUnion){await setMeta('saltarUnion',false)}
     else if(shaRem&&shaRem!==META.ghShaVisto){const rem=await leerRemoto('app/datos.json');
       if(rem&&rem.data){otros=await fusionarRemoto(rem)}await setMeta('ghShaVisto',shaRem)}
+    // 2. Lo que Claude dejó (después de unir, para empatar contra todo lo que hay) (gestion/claude/entrada/*.json y, desde 7.3, entrada-7.3/ con unir/borrar), una sola vez por archivo
+    for(const dir of ['entrada','entrada-7.3']){
+      const l=await ghG('claude/'+dir);if(l.status===401||l.status===403)throw fallaG(l);
+      if(!l.ok)continue;const hechos=new Set(META.entradaAplicada||[]);
+      for(const f of (await l.json()).filter(f=>f.type==='file'&&f.name.endsWith('.json')).sort((a,b)=>a.name.localeCompare(b.name))){
+        const clave=dir==='entrada'?f.name:dir+'/'+f.name;
+        if(hechos.has(clave))continue;const o=await leerRemoto('claude/'+dir+'/'+f.name);
+        const n=o?await aplicarCarga(o):null;if(n){for(const k in tot)tot[k]+=n[k]||0;desc.push(o.desc||f.name.replace(/\.json$/,''))}
+        hechos.add(clave);await setMeta('entradaAplicada',[...hechos])}}
     // 3. Sube el estado unido (sin fotos) si cambió, sobre la versión que se acaba de leer
-    const data=datosParaSubir();const borr=META.borrados||{};const h=hashG(JSON.stringify({data,borr}));
-    if(h!==META.ghHash){const cuerpo=JSON.stringify({app:'materiales',v:1,fecha:new Date().toISOString(),aparato:/Android|iPhone/i.test(navigator.userAgent)?'celular':'PC',version:VERSION_APP,data,borrados:borr},null,0);
+    const data=datosParaSubir();const borr=META.borrados||{};const h=hashG(JSON.stringify({data,borr,e:(META.entradaAplicada||[]).length}));
+    if(h!==META.ghHash){const cuerpo=JSON.stringify({app:'materiales',v:1,fecha:new Date().toISOString(),aparato:/Android|iPhone/i.test(navigator.userAgent)?'celular':'PC',version:VERSION_APP,entradas:META.entradaAplicada||[],data,borrados:borr},null,0);
       const r=await ghG('app/datos.json',{method:'PUT',body:JSON.stringify({message:'Gestión: datos '+new Date().toLocaleString('es-CO'),content:b64G(cuerpo),sha:shaRem})});
       if(r.status===409||r.status===422){sincG.otraVez=true}   // el otro aparato subió justo ahora: se vuelve a unir en 5 s
       else{if(!r.ok)throw fallaG(r);const j=await r.json();await setMeta('ghHash',h);if(j.content&&j.content.sha)await setMeta('ghShaVisto',j.content.sha)}}
