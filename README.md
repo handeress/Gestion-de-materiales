@@ -53,5 +53,6 @@ Desde la versión 7.0 la app ya no lee `buzon/`. Claude carga solo por `Bitacora
 - Orden al sincronizar: primero une con lo del otro aparato, luego suma lo de Claude, luego sube. `datos.json` lleva `entradas`: las cargas ya sumadas, para que Claude sepa cuáles faltan.
 
 ## Versiones
+- 7.4 (28-dic-2026): botón para pedir cambios de la app; registro de uso 2.2 (pantallas, botones y solo tiempo activo).
 - 7.3 (04-dic-2026): cargas con empate, unir duplicados, carpeta entrada-7.3, `entradas` en datos.json.
 - 7.2 (30-nov-2026): unión PC–celular ítem por ítem.
